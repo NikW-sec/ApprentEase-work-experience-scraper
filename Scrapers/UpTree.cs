@@ -8,13 +8,14 @@ using System.Diagnostics.CodeAnalysis;
 public class UpTreeScraper
 {
     HttpClient client = new HttpClient();   //object used for the request later
-    int i = 1; //keep track of page number
+
 
     int MaxRequest = 0;  //this is to stop infinite loop when http request fail but is not 404
 
     public List<Events> ListOfEvents = new List<Events>(); //this stores only the new events
-    List<int> FailedPages = new List<int>(); //store the page number of failed pages
+    public List<int> FailedPages = new List<int>(); //store the page number of failed pages
 
+    
 
 
     public List<string> CurrentLinks = new List<string>();  //store links of this run
@@ -44,9 +45,50 @@ public class UpTreeScraper
         }
     }
 
+
+
+
+    async Task<int> maxPage()
+    {
+        bool success = false;
+        string? html;
+        for (int i = 0;i<3;i++)
+        {
+          try
+          {
+           
+            html = await client.GetStringAsync($"https://uptree.co/events");
+            HtmlParser parser = new HtmlParser(); //creating parser object to help turn html text into structured elements
+            var document = parser.ParseDocument(html);  //prase the html text
+            var pagination = document.QuerySelector("#paginator_input");
+
+            int maximumPage = int.Parse(
+                pagination?.GetAttribute("max") ?? throw new Exception("Could not find the page limit.") //throw exception if getattribute max is null
+            );
+
+            if (maximumPage < 1)
+            {
+                throw new Exception("Invalid page limit.");
+            }
+            return maximumPage;
+          }
+          catch (Exception ex)
+            {
+                Console.WriteLine($"page limit attempt {i + 1} failed: {ex.Message}");
+            }
+          
+        }
+        throw new Exception("inital request failed");
+        
+    }
+
     async Task<bool> scraping()   //async to allow pause in this method
     {
-        while (true)  //will only stop by break once all pages are scraped
+       
+       int MaximumPage = await maxPage();
+       string url;
+       string html;
+        for (int i = 1;i< MaximumPage +1;i++)
         {
             if (FailedPages.Count ==3)
             {
@@ -55,7 +97,7 @@ public class UpTreeScraper
                 
             }
             
-            string url;
+            
             if (i ==1)
             {
                 url = $"https://uptree.co/events";
@@ -66,66 +108,37 @@ public class UpTreeScraper
             }
             //the part above is to srape across all avilable pages
 
-            string html;
+            
             try
-            {
+            {   if (MaxRequest ==3) //max 3 retires per page
+                {
+                    MaxRequest = 0;
+                    FailedPages.Add(i);
+                    continue;
+                }
                 html = await client.GetStringAsync(url);   //await to wait for the operation before assigning value, getstringasync is to request for the html of website
             }
-            catch (HttpRequestException ex)   //the http exception is sotred as ex
+            catch (Exception ex)   //the http exception is sotred as ex
             {
-                if (ex.StatusCode == HttpStatusCode.NotFound) //status code is http code like 404, 100. This checks if the code is 404 which means the next page does not exist
-                {
-                    if (i ==1)
-                    {
-                        throw new Exception ("404 on the first page,this run has failed");
-                    }
-                    break;  //break to stop the while loop when it already scraped all pages
-                }
-                else
-                {
-                    if (MaxRequest <3) //max 3 retires
-                    {
-                        MaxRequest++;
-                        await Task.Delay(3000);  //pause the program for 3 seconds (3000 milli) to increase chance of recovery
-                        continue; //run the loop back to request again as there are still pages left
-                    }
-                    else
-                    {
-                        FailedPages.Add(i);
-                        MaxRequest = 0; //reset max
-                        i++;  //move to next page
-                        continue;
-
-                    }
-                    
-                }
-
-                
+                MaxRequest++;
+                i--; //keeping the i on current page
+                await Task.Delay(3000);  //pause the program for 3 seconds (3000 milli) to increase chance of recovery
+                continue; //run the loop back to request again as there are still pages left
             }
-            catch (TaskCanceledException)   // timeout error
-            {
-                if (MaxRequest < 3)
-                    {
-                        MaxRequest++;
-                        await Task.Delay(3000);  //pause the program for 3 seconds (3000 milli) to increase chance of recovery
-                        continue; //run the loop back to request again as there are still pages left
-                    }
-                    else
-                    {
-                        FailedPages.Add(i);
-                        MaxRequest = 0; //reset max
-                        i++;  //move to next page
-                        continue;
-
-                    }
-            }
+    
         
-            HtmlParser parser = new HtmlParser(); //creating parser object to help turn html text into structured elements
-
-
+            HtmlParser parser = new HtmlParser(); //creating parser object to help turn html text into structured element
             var document = parser.ParseDocument(html);  //prase the html text
+           
+            
             var programs = document.QuerySelectorAll(".listings-card");   // collect all class="listings-card" which represent one single program
-
+           // if "lising-card" does not exist, programs will be empty
+           if (programs.Length == 0) //if it is 0 length, html is not in right format or there is error
+            {
+                MaxRequest++;
+                i--;
+                continue;
+            }
             
             foreach (var OneProgram in programs) 
             {
@@ -134,8 +147,18 @@ public class UpTreeScraper
                     
                     var NameInfo  = OneProgram.QuerySelector(".listings-card__title"); //collect all the info between the <h3> and </h3> which includes all name infos
                     var DateInfo  = OneProgram.QuerySelector(".listings-card__subtitle"); 
-                    var link =  $"https://uptree.co{OneProgram.QuerySelector("a").GetAttribute("href")}"; //Get attribute looks into the same line rather than the line under it, so OneProgram.QuerySelector("a") provides the line that contains the link and get arrtibute use href to get the link
-                    
+                    var link =  $"https://uptree.co{OneProgram.QuerySelector("a")?.GetAttribute("href")}"; //Get attribute looks into the same line rather than the line under it, so OneProgram.QuerySelector("a") provides the line that contains the link and get arrtibute use href to get the link
+                     if (NameInfo == null ||string.IsNullOrWhiteSpace(NameInfo.TextContent) || DateInfo == null ||string.IsNullOrWhiteSpace(DateInfo.TextContent) ||  string.IsNullOrWhiteSpace(link.Replace("https://uptree.co",""))) //the link one uses replace because it always has a prefix so check null alon won't work
+                    {
+                        Console.WriteLine($"Page {i}:  malform html");
+
+                        if (!FailedPages.Contains(i))
+                        {
+                            FailedPages.Add(i);
+                        }
+
+                        continue;
+                    }
                     
                     if (!PreviousLinks.Contains(link)) //check if this is a new event
                     {
@@ -143,6 +166,9 @@ public class UpTreeScraper
                         ListOfEvents.Add(Object1); //add the current event object to the list
                     }
                     CurrentLinks.Add(link); //add to the links of this current run
+
+
+                   
                     
                 }
             
@@ -154,12 +180,11 @@ public class UpTreeScraper
                 
                 
             }
-            i++;  //increase i to move to next page
-            MaxRequest = 0; //reset max request so each page can have three reload
+            MaxRequest = 0;
+        
         }
         return FailedPages.Count == 0;   //this is to prevent links went missing leading to duplicate posting, if this returns false, the file will save all links of last run + links of this run
     }
-
 
     void displayEvents()  //for local testing only, display all new events
     {
