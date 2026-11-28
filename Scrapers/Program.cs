@@ -92,8 +92,11 @@ async Task<bool> Sending(string platform,string name,string date,string link, st
             return false;
         }
     }
+
     return true;
 }
+
+
 UpTreeScraper uptree = new UpTreeScraper(); //object for the UpTree scraper
 async Task UpTree()
 {
@@ -106,6 +109,8 @@ async Task UpTree()
     }
     UpTreeSaveCurrentLinks();
 }
+
+
 FuturesForAllScraper futures = new FuturesForAllScraper();
 async Task FuturesForAll()
 {
@@ -118,6 +123,8 @@ async Task FuturesForAll()
     }
     FuturesSaveCurrentLinks(futures.CurrentLinks); 
 }
+
+
 
 
 //save the links of the current run
@@ -172,34 +179,36 @@ async Task Recovery()
                     List<string> oneEvent = k.Split("||").ToList();
                     if (oneEvent.Count == 4)
                     {
-                       for (int i=0; i<3; i ++) //resend three times for each event
-                       {
+                    
                          if(await Sending(oneEvent[0],oneEvent[1],oneEvent[2],oneEvent[3]) ) //the position will match the parameters of sending
-                            {
-                                break;
-                            }
-                              if (i==2)
-                            {
-                                stillFails.Add(string.Join("||",oneEvent));
-                            }
-                       }
-                    }
-                    else
-                    {
-                        for (int i=0; i<3; i ++)
                         {
-                         if(await Sending(oneEvent[0],oneEvent[1],oneEvent[2],oneEvent[3],oneEvent[4],oneEvent[5],oneEvent[6],oneEvent[7]) )
+                            continue;
+                        }
+                        else
+                        {
+                            stillFails.Add(string.Join("||",oneEvent));
+                        }
+                       
+                    }
+                    else if (oneEvent.Count == 8)
+                    {
+                        
+                      if(await Sending(oneEvent[0],oneEvent[1],oneEvent[2],oneEvent[3],oneEvent[4],oneEvent[5],oneEvent[6],oneEvent[7]) )
                             {
             
-                                break;
+                                continue;
                             }
-                         if (i==2)
-                    {
+                     else
+                     {
                         stillFails.Add(k);
+                     }
                     }
-                        }
+                    else  //incase there is a corruption that makes it either 8 or 4 field
+                    {
+                      stillFails.Add(k);
                     }
             }
+            
             using (StreamWriter writer = new StreamWriter("failedEvents.txt"))
             {
                 foreach (string i in stillFails)
@@ -214,32 +223,58 @@ async Task Recovery()
     
     catch(Exception ex)
     {
-        Console.WriteLine("no failed events yet?");
+        Console.WriteLine(ex);
     }
 
 
     
 }
+
+
+bool upTreeFailed = true;
+bool futuresFailed = true;
+
+
 try //even if one scraper is not working, its errros doesn't stop the program
 {
     await UpTree();
+    upTreeFailed = uptree.FailedPages.Count > 0; //check if there are pages that it skiped
 }
 catch (Exception ex)
 {
+
     Console.WriteLine($"UpTree failed {ex}");
 }
 
 try
 {
  await FuturesForAll();
+ futuresFailed = false; //no check of failed pages needed for future because return error instantly when there is a page failure unlike uptree that would skip and go to next page
+ //different architecture of the two scrapers make it confusing
 }
 catch (Exception ex)
 {
     Console.WriteLine($"Futures for all failed {ex}");
 }
 
+
+if (upTreeFailed && futuresFailed)
+{
+    Console.WriteLine("FAILED: both scrapers failed");
+    Environment.ExitCode = 2;   //tells github action the run ended with an error, so the workflows shows a red cross even the code runs 
+}
+else if (upTreeFailed || futuresFailed)
+{
+    Console.WriteLine("PARTIAL SUCCESS: one scraper failed");
+    Environment.ExitCode = 1;   //red cross
+}
+else
+{
+    Console.WriteLine("SUCCESS: both scrapers completed");
+    Environment.ExitCode = 0;   //0 indicates no error so the workflow will be green
+}
+//idea is to signal error in that run whilst allowing the code to run without stopping
+
+
+
 await Recovery();
-
-
-
-
