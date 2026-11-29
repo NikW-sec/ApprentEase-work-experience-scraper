@@ -73,9 +73,10 @@ public class FuturesForAllScraper
                 {
                     var CurrentEvent = opportunities[i];
                     string link = $"https://finder.futuresforall.org/opportunity-detail/{CurrentEvent.GetProperty("opportunityId")}"; //The Json file does not directly provide the url but it combines with the websites path with the id to produce the url to the event page
-                    CurrentLinks.Add(link);
-                    if (!PreviousLinks.Contains(link)) //checking the link first improves runtime 
+                    
+                    if (!(PreviousLinks.Contains(link)||CurrentLinks.Contains(link))) //incase two pages contains the same event
                     {
+                        
                         string eventName = CurrentEvent.GetProperty("opportunityName").ToString(); //geting the value of the key "opportunityName"
                         string orginationName = CurrentEvent.GetProperty("organisation").GetProperty("organisationName").ToString();; //two layers because value is an array
                         string type = CurrentEvent.GetProperty("opportunityTypeName").ToString();
@@ -88,6 +89,7 @@ public class FuturesForAllScraper
 
                         listOfEvents.Add(new Event(eventName,orginationName,type,sector,startDate,days,link)); //create and add the new event object to the list
                     }
+                    CurrentLinks.Add(link);
 
                 }
             }
