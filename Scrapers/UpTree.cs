@@ -142,13 +142,25 @@ public class UpTreeScraper
             
             foreach (var OneProgram in programs) 
             {
+                var baseUri = new Uri("https://uptree.co/events/");
                 try // in case there is a null error
                 {
                     
                     var NameInfo  = OneProgram.QuerySelector(".listings-card__title"); //collect all the info between the <h3> and </h3> which includes all name infos
                     var DateInfo  = OneProgram.QuerySelector(".listings-card__subtitle"); 
-                    var link =  $"https://uptree.co{OneProgram.QuerySelector("a")?.GetAttribute("href")}"; //Get attribute looks into the same line rather than the line under it, so OneProgram.QuerySelector("a") provides the line that contains the link and get arrtibute use href to get the link
-                     if (NameInfo == null ||string.IsNullOrWhiteSpace(NameInfo.TextContent) || DateInfo == null ||string.IsNullOrWhiteSpace(DateInfo.TextContent) ||  string.IsNullOrWhiteSpace(link.Replace("https://uptree.co",""))) //the link one uses replace because it always has a prefix so check null alon won't work
+                    var href = OneProgram.QuerySelector("a")?.GetAttribute("href");
+                    if (string.IsNullOrWhiteSpace(href) || !Uri.TryCreate(baseUri,href,out var EventUri)) //check if href is empty and where it combines with the base uri to form a vaild url
+                    {
+                        if (!FailedPages.Contains(i))
+                        {
+                            FailedPages.Add(i);
+                        }
+                        continue;
+                    }
+                    
+                    
+                    var link = EventUri.AbsoluteUri;  //turns uri to string, ToString() not used as it could ignore special characters
+                    if (NameInfo == null ||string.IsNullOrWhiteSpace(NameInfo.TextContent) || DateInfo == null ||string.IsNullOrWhiteSpace(DateInfo.TextContent) ) //the link one uses replace because it always has a prefix so check null alon won't work
                     {
                         Console.WriteLine($"Page {i}:  malform html");
 
@@ -160,7 +172,7 @@ public class UpTreeScraper
                         continue;
                     }
                     
-                    if (!PreviousLinks.Contains(link)) //check if this is a new event
+                    if (!(PreviousLinks.Contains(link) ||CurrentLinks.Contains(link))) //check if this is a new event
                     {
                         Events Object1 = new Events(NameInfo.TextContent.Trim(),DateInfo.TextContent.Trim(),link);  //create a new events object everytime, text content to include the text only and trim and remove whitespaces
                         ListOfEvents.Add(Object1); //add the current event object to the list
