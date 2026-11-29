@@ -88,8 +88,8 @@ async Task<bool> Sending(string platform,string name,string date,string link, st
         {
           
             writer.WriteLine($"{platform}||{name}||{date}||{link}||{organisation}||{type} ||{sector}||{days}"); //|| to seperate events so it can be splited later
-    
             return false;
+            
         }
     }
 
@@ -154,7 +154,7 @@ void FuturesSaveCurrentLinks(List<string> listOfLinks)
     }
 
 
-async Task Recovery()
+async Task<bool> Recovery()
 {
     List<string> stillFails = new List<string>(); 
     try
@@ -166,6 +166,10 @@ async Task Recovery()
         using (StreamReader reader = new StreamReader("failedEvents.txt"))
         {
             current = reader.ReadLine();
+            if (current == null)
+            {
+                return false; //no error during discord sending
+            }
             while (current!= null)
             {
                 failEvents.Add(current);
@@ -173,7 +177,7 @@ async Task Recovery()
             }
         }
 
-
+            bool failure = false;
             foreach(string k in failEvents)
             {
                     List<string> oneEvent = k.Split("||").ToList();
@@ -187,6 +191,7 @@ async Task Recovery()
                         else
                         {
                             stillFails.Add(string.Join("||",oneEvent));
+                            failure = true;
                         }
                        
                     }
@@ -201,11 +206,13 @@ async Task Recovery()
                      else
                      {
                         stillFails.Add(k);
+                        failure = true;
                      }
                     }
                     else  //incase there is a corruption that makes it either 8 or 4 field
                     {
                       stillFails.Add(k);
+                      failure = true;
                     }
             }
             
@@ -216,6 +223,8 @@ async Task Recovery()
                     writer.WriteLine(i);
                 }
             }
+            
+            return failure;
                     
                                
         
@@ -224,6 +233,7 @@ async Task Recovery()
     catch(Exception ex)
     {
         Console.WriteLine(ex);
+        return true; //there is failure in dc sending
     }
 
 
@@ -257,11 +267,28 @@ catch (Exception ex)
     Console.WriteLine($"Futures for all failed {ex}");
 }
 
+bool dcSending = await Recovery();
 
-if (upTreeFailed && futuresFailed)
+
+if (upTreeFailed && futuresFailed && dcSending)
+{
+    Console.WriteLine("FAILED: both scrapers and discord sending failed");
+    Environment.ExitCode = 5;   //tells github action the run ended with an error, so the workflows shows a red cross even the code runs 
+}
+else if(upTreeFailed && futuresFailed)
 {
     Console.WriteLine("FAILED: both scrapers failed");
-    Environment.ExitCode = 2;   //tells github action the run ended with an error, so the workflows shows a red cross even the code runs 
+    Environment.ExitCode = 4;
+}
+else if((upTreeFailed || futuresFailed)&& dcSending)
+{
+    Console.WriteLine("PARTIAL SUCCESS: one scraper and discord sending failed");
+    Environment.ExitCode = 3;
+}
+else if (dcSending)
+{
+    Console.WriteLine("PARTIAL SUCCESS: discord sending failed");
+    Environment.ExitCode = 2;
 }
 else if (upTreeFailed || futuresFailed)
 {
@@ -276,5 +303,3 @@ else
 //idea is to signal error in that run whilst allowing the code to run without stopping
 
 
-
-await Recovery();
