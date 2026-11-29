@@ -58,6 +58,9 @@ jobs:
       git config user.name "scraper bot"   #set up the author of the commit to be scraper bot
       git config user.email "41898282+github-actions[bot]@users.noreply.github.com" #github's offical bot email, can use my own email as well but no need
       git add EventLinks.txt EventLinks2.txt failedEvents.txt #tells git this is the three file that should be in the next commit 
-      git commit -m "updating event links" ||true #this only save changes locally, the -m declared the commit message
-      # || true needed because if there is no new events, the files will have no change
+      if git diff --cached --quiet; then  #check if there is difference in the files
+        echo "No changes to files"
+      else
+        git commit -m "updating event links" #commit is only local
+      fi #ends the if statement
       git push  #push the commit to github
