@@ -1,5 +1,8 @@
 # ApprentEase Work Experience Scraper
 
+#Not up to date
+
+
 An automated C# web scraper that collects work experience opportunities from multiple platforms using HTML parsing and API integration, then delivers new opportunities to the 7,000+ member ApprentEase Discord community through Discord webhooks and GitHub Actions.
 
 ## Features
