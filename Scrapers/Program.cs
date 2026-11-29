@@ -166,15 +166,20 @@ async Task<bool> Recovery()
         using (StreamReader reader = new StreamReader("failedEvents.txt"))
         {
             current = reader.ReadLine();
-            if (current == null)
+           
+            while (current != null)
             {
-                return false; //no error during discord sending
-            }
-            while (current!= null)
-            {
-                failEvents.Add(current);
+                if (!string.IsNullOrWhiteSpace(current))
+                {
+                    failEvents.Add(current);
+                }
+
                 current = reader.ReadLine();
             }
+        }
+            if (failEvents.Count ==0)
+        {
+            return false;
         }
 
             bool failure = false;
@@ -301,5 +306,9 @@ else
     Environment.ExitCode = 0;   //0 indicates no error so the workflow will be green
 }
 //idea is to signal error in that run whilst allowing the code to run without stopping
+
+
+
+
 
 
