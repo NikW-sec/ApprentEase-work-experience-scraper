@@ -1,5 +1,6 @@
 using AngleSharp.Dom.Events;
 using Microsoft.VisualBasic;
+using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Net.Mime;
 
@@ -100,8 +101,11 @@ async Task<bool> Sending(string platform,string name,string date,string link, st
 UpTreeScraper uptree = new UpTreeScraper(); //object for the UpTree scraper
 async Task UpTree()
 {
-    
+    Stopwatch timer = new Stopwatch();
+    timer.Start();
     await uptree.main();
+    timer.Stop();
+    Console.WriteLine($"UpTree scraping run time - {(double)timer.ElapsedMilliseconds/1000} seconds");
     List<UpTreeScraper.Events> uptreeEvents = uptree.ListOfEvents;
     foreach (var k in uptreeEvents)
     {
@@ -114,8 +118,11 @@ async Task UpTree()
 FuturesForAllScraper futures = new FuturesForAllScraper();
 async Task FuturesForAll()
 {
-    
+    Stopwatch timer2 = new Stopwatch();
+    timer2.Start();
     await futures.main();
+    timer2.Stop();
+    Console.WriteLine($"Futures for all scraping run time - {(double)timer2.ElapsedMilliseconds/1000} seconds");
     List<FuturesForAllScraper.Event> futuresEvents = futures.listOfEvents;
     foreach(var k in futuresEvents)
     {
@@ -249,11 +256,13 @@ async Task<bool> Recovery()
 bool upTreeFailed = true;
 bool futuresFailed = true;
 
-
 try //even if one scraper is not working, its errros doesn't stop the program
 {
+    
+  
     await UpTree();
     upTreeFailed = uptree.FailedPages.Count > 0; //check if there are pages that it skiped
+    
 }
 catch (Exception ex)
 {
@@ -261,11 +270,15 @@ catch (Exception ex)
     Console.WriteLine($"UpTree failed {ex}");
 }
 
+
 try
 {
+ 
+ 
  await FuturesForAll();
  futuresFailed = false; //no check of failed pages needed for future because return error instantly when there is a page failure unlike uptree that would skip and go to next page
  //different architecture of the two scrapers make it confusing
+
 }
 catch (Exception ex)
 {
@@ -303,9 +316,14 @@ else if (upTreeFailed || futuresFailed)
 else
 {
     Console.WriteLine("SUCCESS: both scrapers completed");
+    
     Environment.ExitCode = 0;   //0 indicates no error so the workflow will be green
 }
 //idea is to signal error in that run whilst allowing the code to run without stopping
+
+
+
+
 
 
 
