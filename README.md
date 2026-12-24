@@ -1,20 +1,18 @@
 # ApprentEase Work Experience Scraper
 
-#Not up to date
-
-
 An automated C# web scraper that collects work experience opportunities from multiple platforms using HTML parsing and API integration, then delivers new opportunities to the 7,000+ member ApprentEase Discord community through Discord webhooks and GitHub Actions.
 
 ## Features
 
 - **Multiple sources:** Currently supports Uptree and Futures For All.
-- **HTML parsing:** Uses AngleSharp and CSS selectors to extract opportunity from HTML pages.
-- **API :**  processes JSON data from the Futures For All API.
-- **Duplicate detection:** Tracks previously collected event links using text files to identify new opportunities and avoid reposting existing ones.
-- **Discord integration:** posts new opportunities through Discord webhooks using formatted embeds.
+- **HTML parsing:** Uses AngleSharp and CSS selectors to extract opportunities from HTML pages.
+- **API integration:** Processes JSON data from the Futures For All API.
+- **Supabase:** Uses Npgsql to store opportunities and track Discord deliveries in a PostgreSQL database.
+- **Duplicate detection:** Checks links against previous runs and the current run to avoid reposting opportunities.
+- **Discord integration:** Posts new opportunities through Discord webhooks using formatted embeds.
 - **Error handling:** Implements request retries, failed-page tracking and failed-message recovery.
 - **Automated execution:** Uses scheduled GitHub Actions workflows to run the scraper weekly.
-- **Security:** Stores the Discord webhook URL securely using GitHub Secrets.
+- **Security:** Stores the Discord webhook URL and database password in GitHub Actions Secrets.
 
 ## How It Works
 
@@ -32,65 +30,73 @@ The scraper follows Uptree's paged listings to collect opportunities across mult
 
 It requests the next page while the API's `hasNextPage` property is `true`.
 
-### 2. Duplicate Detection
+### 2. Supabase and Duplicate Detection
 
-Two text files store the event links collected during the previous run.
+Supabase stores the opportunity details in [`work_experience`](Supabase_table_structure/work_experience_table.png) and the delivery status in [`work_experience_delivery`](Supabase_table_structure/work_experience_delivery_table.png). The two tables are linked by the opportunity ID. This lets the scraper retry a failed Discord message even if the listing has since been removed from the website.
 
-- `EventLinks.txt` stores Uptree links
-- `EventLinks2.txt` stores Futures For All links.
+At the start of each run, `Program.cs` uses Npgsql to retrieve the links stored in the `work_experience` table in Supabase. It passes the same list of links to both scrapers.
 
-The scrapers check each link against the corresponding file. If a link is already there, they skip it. Otherwise, they add the opportunity to the list to post.
+Each scraper checks whether a link has already been stored or collected during the current run. If so, it skips the opportunity.
 
-After scraping, the application replaces both files with the links from the current run.
+The application saves each new opportunity and creates a corresponding record in `work_experience_delivery` with the status `pending`. A unique constraint on the `link` column prevents the same link from being inserted twice.
 
 ### 3. Discord Integration
 
-The application formats new opportunities as Discord embeds using the available event details. It sends each embed to the configured webhook with `HttpClient.PostAsJsonAsync()`.
+The application retrieves pending and failed deliveries from Supabase and formats the opportunities as Discord embeds using the available event details. It sends each embed to the configured webhook with `HttpClient.PostAsJsonAsync()`.
 
-It retries failed messages and records delivery failures in `failedEvents.txt` for further recovery attempts.
+The application makes up to three attempts to send each message per run. It updates the delivery status to `sent` or `failed` and records the number of attempts. The next run retries failed deliveries even if neither scraper finds any new opportunities.
 
 ### 4. GitHub Actions Automation
 
-GitHub Actions provisions a temporary Ubuntu virtual machine using runs-on: ubuntu-latest. This acts as the execution environment for the scraper, allowing it to run without local computer.
-The YAML workflow automatically runs every Monday at 10:00 am (Europe/London):
+GitHub Actions runs the scraper on a temporary Ubuntu virtual machine using `runs-on: ubuntu-latest`. This allows the scraper to run without having to leave a local computer on.
 
-1.Downloads the main branch containing the source code.
+The [YAML workflow](.github/workflows/scraper.yaml) runs every Monday at 10:00 am (Europe/London) and can also be triggered manually.
 
-2.Downloads the data branch containing the previous run's event links and failed messages.
+1. Checks out the `main` branch containing the source code.
+2. Sets up the .NET 10 environment.
+3. Passes the `DISCORD_WEBHOOK_URL` and `SUPABASE_PASSWORD` GitHub Actions secrets to the application as environment variables.
+4. Runs the C# scraper and reports the result using the application's exit code.
 
-3.Sets up the .NET environment and places the data files where the application can access them.
-
-4.Executes the C# scraper.
-
-5.Copies the updated event-history and failed-message files back into the data branch checkout.
-
-6.Commits and pushes the updated files to the data branch, preserving them for the next execution.
-
-7.The workflow reads the Discord webhook URL from the `DISCORD_WEBHOOK_URL` GitHub Actions secret to enhance security as it is separate from the source code.
+The workflow only needs read access to the repository now that Supabase stores the opportunities and delivery records.
 
 ## Error Handling and Limitations
 
-The application retries failed HTTP requests and Discord messages. It keeps track of pages it couldn't fetch and records failed Discord deliveries in `failedEvents.txt`.
+The application retries failed HTTP requests and Discord messages. If Uptree skips a page, the scraper records the page number and reports a partial failure. If one scraper fails, the other can still run.
 
-**Current limitations:**
+The application uses different exit codes to distinguish a successful run with no new opportunities from a run where scraping or Discord delivery failed.
 
-- The scraper only compares links against the previous run, so an opportunity can be reposted if it disappears for a run and then returns.
-- Failed events recovery has not yet been tested
-- Changes to the source websites or APIs may lead to scrapers failure.
+**Current limitations**
+
+- The scraper skips an existing link even if the organisation has changed the event details.
+- If Discord accepts a message but the database update fails, the scraper may post it again on the next run.
+- Changes to the source websites or APIs may cause the scrapers to fail.
 
 ## Running Locally
 
-You'll need the .NET 10 SDK and a Discord webhook URL.
+You'll need the .NET 10 SDK, a Discord webhook URL and a Supabase database with the `work_experience` and `work_experience_delivery` tables set up.
 
-Set the webhook URL as an environment variable in PowerShell
+If you're using your own Supabase project, update the connection details in `Program.cs`. Use a test Discord channel for the first run as the scraper treats every listing as new when the database is empty.
+
+Set the webhook URL and database password as environment variables in PowerShell 7.1 or later.
 
 ```powershell
-$env:DISCORD_WEBHOOK_URL = "your webhook url"
+$env:DISCORD_WEBHOOK_URL = Read-Host "Discord webhook URL" -MaskInput
+$env:Supabase_password = Read-Host "Supabase password" -MaskInput
 ```
 
-Run the application from the repository root:
+Alternatively, use Bash.
 
-```powershell
+```bash
+read -rs -p "Discord webhook URL: " DISCORD_WEBHOOK_URL
+echo
+read -rs -p "Supabase password: " Supabase_password
+echo
+export DISCORD_WEBHOOK_URL Supabase_password
+```
+
+Run the application from the repository root in the same terminal.
+
+```sh
 dotnet run --project "Scrapers/ApprentEase Scraper.csproj"
 ```
 
@@ -101,11 +107,13 @@ dotnet run --project "Scrapers/ApprentEase Scraper.csproj"
 ### Main Branch
 
 ```text
-ApprentEase-Scraper/
+ApprentEase-work-experience-scraper/
 │
 ├── .github/
 │   └── workflows/
 │       └── scraper.yaml              # GitHub Actions workflow
+│
+├── Supabase_table_structure/         # Screenshots of both database tables
 │
 ├── Failure-logs/                     # Records of errors and issues
 │
@@ -113,9 +121,10 @@ ApprentEase-Scraper/
 │   ├── Program.cs                    # Main program
 │   ├── UpTree.cs                     # Uptree scraper (HTML parsing)
 │   ├── FuturesForAll.cs              # Futures For All scraper (JSON API)
+│   ├── prod-supabase.cer             # Public root certificate for the database connection
 │   └── ApprentEase Scraper.csproj    # .NET project configuration
 │
-├── test/                             # HTML/JSON captures, scraper outputs, discord webhook testing screenshots
+├── test/                             # HTML/JSON captures, scraper outputs, Discord webhook testing screenshots
 │
 ├── .gitignore                        # Files excluded from Git
 ├── LICENSE                           # Project licence
@@ -125,13 +134,4 @@ ApprentEase-Scraper/
 
 ### Data Branch
 
-The separate `data` branch stores the files needed to maintain the scraper's state between runs.
-
-```text
-data/
-│
-├── EventLinks.txt                    # Previous Uptree links
-├── EventLinks2.txt                   # Previous Futures For All links
-└── failedEvents.txt                  # Failed Discord messages
-```
-
+Earlier versions used the `data` branch to store previously collected links and failed Discord messages in text files. The current workflow no longer reads from or writes to this branch.
