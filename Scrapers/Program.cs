@@ -90,15 +90,7 @@ bool invalidFutures = false;
 using HttpClient client = new HttpClient();
 
 
-async Task<(bool sent, int attempts, string? error)> Sending(
-    string platform,
-    string name,
-    string date,
-    string link,
-    string? organisation = null,
-    string? type = null,
-    string? sector = null,
-    string? days = null)
+async Task<(bool sent, int attempts, string? error)> Sending(string platform,string name,string date,string link,string? organisation = null,string? type = null,string? sector = null,string? days = null)
     //the first 4 parameters are common for both but the rest will be null for uptree
 {
     //can't send all at once because discord have limit on character per message
@@ -274,20 +266,10 @@ async Task FuturesForAll()
 }
 
 
-async Task FuturesSaveEvents(
-    string EventName,
-    DateOnly Start,
-    string link,
-    string organisation,
-    string type,
-    string sector,
-    int? days)
+async Task FuturesSaveEvents(string EventName,DateOnly Start,string link,string organisation,string type,string sector,int? days)
 {
     //insert into the work experience table
-    //RETURNING id gets the automatically generated id of the new event
-    //that id is then used to create a pending delivery record
-    //ON CONFLICT prevents duplicate links from being inserted
-
+    
     await using NpgsqlCommand command = new NpgsqlCommand(
         """
         WITH added AS (
