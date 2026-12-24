@@ -48,6 +48,9 @@ builder.Username = "work_experience_scraper.mtrxturdxtdcztzydvak"; //an account 
 builder.Password = SupabasePassword; //password for the account
 
 builder.SslMode = SslMode.VerifyFull; //enable ssl, so traffic is encrypted and verify server certificate.
+// Trust the Supabase CA for this connection and keep hostname verification enabled.
+builder.RootCertificate = Path.Combine(AppContext.BaseDirectory, "prod-supabase.cer");
+
 
 string formattedInfo = builder.ConnectionString; //turn the connection info provided above to a single formatted string
 

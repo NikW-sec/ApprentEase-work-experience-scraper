@@ -1,0 +1,26 @@
+name: Verify Supabase TLS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - Scrapers/prod-supabase.cer
+      - .github/workflows/supabase-tls.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify the session pooler certificate without logging in
+        run: |
+          host=aws-1-eu-west-2.pooler.supabase.com
+          timeout 30 openssl s_client -starttls postgres -connect "$host:5432" \
+            -servername "$host" -verify_hostname "$host" -verify_return_error \
+            -CAfile Scrapers/prod-supabase.cer -brief </dev/null

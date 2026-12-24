@@ -11,6 +11,8 @@
   <ItemGroup>
     <PackageReference Include="AngleSharp" Version="1.10.0" />
     <PackageReference Include="Npgsql" Version="11.0.0" />
+    <!-- Supabase public root CA from https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt -->
+    <None Update="prod-supabase.cer" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
