@@ -23,6 +23,7 @@ public class UpTreeScraper
 
 
     List<string> PreviousLinks = new List<string>();   //this will store all the links that is in the previous runs
+    /*
     void GetLastRun()
     {
         try    
@@ -45,7 +46,7 @@ public class UpTreeScraper
         }
     }
 
-
+   */
 
 
     async Task<int> maxPage()
@@ -235,7 +236,7 @@ public class UpTreeScraper
     }
 
 
-    public async Task main()
+    public async Task main(List<string> OldLinks)
     {
 
         ListOfEvents.Clear();
@@ -243,7 +244,8 @@ public class UpTreeScraper
         CurrentLinks.Clear();
         PreviousLinks.Clear();
 
-        GetLastRun();
+        //GetLastRun();
+        PreviousLinks.AddRange(OldLinks); //replaces getlastrun, add range instead of assigning because repeated runs could clear the list
         bool sucessfull = await scraping();  // there is pause in this method so awair allows waiting
         //displayEvents();
         if (sucessfull == false)

@@ -101,7 +101,7 @@ public class FuturesForAllScraper
 
 
 
-
+    /*
     void GetLastRun()
     {
     try
@@ -121,13 +121,11 @@ public class FuturesForAllScraper
             return;
         }
     }
+    */
 
 
 
-
-
-
-    public async Task main()
+    public async Task main(List<string> OldLinks)
     {
         //clear the variables incase the main function is being used more than one time
         PreviousLinks.Clear();
@@ -136,7 +134,8 @@ public class FuturesForAllScraper
 
 
         int i = 1; //keep track of page number
-        GetLastRun();
+        //GetLastRun();
+        PreviousLinks.AddRange(OldLinks);  //avoid using direct assignment as it could lead to reference and clearing the list
         string? json = null;
         do//this code will run atleast once
         {
